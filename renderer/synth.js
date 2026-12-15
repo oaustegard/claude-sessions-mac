@@ -1,10 +1,14 @@
 // The built-in sounds, made with WebAudio so they need no files. Each
 // function schedules its notes on `ctx` into `dest` starting at time t0 and
 // returns how long the sound lasts in seconds. A single voice peaks near 0.3.
+// They sit low and soft: no note above about 400 Hz, slow attacks, rounded
+// waveforms (sine, triangle) and no square or sawtooth edges, so they stay
+// calm for pets and people nearby.
 (function (root) {
   'use strict';
 
   const noiseBuffers = new WeakMap();
+  const longNoiseBuffers = new WeakMap();
 
   function noise(ctx) {
     if (!noiseBuffers.has(ctx)) {
@@ -14,6 +18,17 @@
       noiseBuffers.set(ctx, buf);
     }
     return noiseBuffers.get(ctx);
+  }
+
+  /** A longer noise buffer for swells, so a long play does not loop audibly. */
+  function longNoise(ctx) {
+    if (!longNoiseBuffers.has(ctx)) {
+      const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.9), ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      longNoiseBuffers.set(ctx, buf);
+    }
+    return longNoiseBuffers.get(ctx);
   }
 
   /** A gain node shaped as attack-then-exponential-decay, connected to dest. */
@@ -55,75 +70,64 @@
   }
 
   const Synth = {
-    // Two wooden-bar notes, a rising third, each with a faint 4th partial.
-    marimba(ctx, dest, t0) {
-      for (const [f, dt] of [[659, 0], [784, 0.12]]) {
-        tone(ctx, dest, t0 + dt, { freq: f, decay: 0.35, peak: 0.3 });
-        tone(ctx, dest, t0 + dt, { freq: f * 4, decay: 0.08, peak: 0.06 });
+    // A soft pad: a low G3 and D4 that swell in and fade slowly.
+    cloud(ctx, dest, t0) {
+      tone(ctx, dest, t0, { freq: 196, attack: 0.15, hold: 0.1, decay: 0.9, peak: 0.18 });
+      tone(ctx, dest, t0, { freq: 294, attack: 0.15, hold: 0.1, decay: 0.9, peak: 0.12 });
+      return 1.15;
+    },
+
+    // Three soft triangle strings, G3 B3 D4, through a lowpass so they stay round.
+    harp(ctx, dest, t0) {
+      for (const [f, dt] of [[196, 0], [247, 0.1], [294, 0.2]]) {
+        tone(ctx, dest, t0 + dt, { type: 'triangle', freq: f, decay: 0.7, peak: 0.25, filter: lowpass(ctx, t0 + dt, 1400) });
       }
-      return 0.474;
+      return 0.94;
     },
 
-    // An inharmonic bell at A5: partials 1, 2.76 and 5.4.
-    bell(ctx, dest, t0) {
-      tone(ctx, dest, t0, { freq: 880, decay: 1.2, peak: 0.28 });
-      tone(ctx, dest, t0, { freq: 880 * 2.76, decay: 0.8, peak: 0.1 });
-      tone(ctx, dest, t0, { freq: 880 * 5.4, decay: 0.4, peak: 0.05 });
-      return 1.2;
-    },
-
-    // Two short knocks: a noise click and a 1200 Hz body, 110 ms apart.
-    wood(ctx, dest, t0) {
-      for (const dt of [0, 0.11]) {
-        const src = ctx.createBufferSource();
-        src.buffer = noise(ctx);
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.value = 2500;
-        src.connect(bp);
-        bp.connect(envelope(ctx, dest, t0 + dt, { attack: 0.001, decay: 0.03, peak: 0.3 }));
-        src.start(t0 + dt);
-        src.stop(t0 + dt + 0.05);
-        tone(ctx, dest, t0 + dt, { freq: 1200, attack: 0.001, decay: 0.07, peak: 0.3 });
+    // A two-note owl hoot: each note bends down a little and fades.
+    hoot(ctx, dest, t0) {
+      for (const [f, fEnd, dt] of [[392, 330, 0], [349, 294, 0.4]]) {
+        tone(ctx, dest, t0 + dt, { freq: f, freqEnd: fEnd, glide: 0.2, attack: 0.05, hold: 0.1, decay: 0.2, peak: 0.25 });
       }
-      return 0.19;
+      return 0.75;
     },
 
-    // Two square-wave blips gliding up, like a pager.
-    blip(ctx, dest, t0) {
-      for (const dt of [0, 0.09]) {
-        tone(ctx, dest, t0 + dt, { type: 'square', freq: 1000, freqEnd: 1500, glide: 0.05, attack: 0.002, hold: 0.04, decay: 0.02, peak: 0.1 });
+    // A cello-like bowed tone: a triangle at D3 with its octave, lowpassed.
+    cello(ctx, dest, t0) {
+      tone(ctx, dest, t0, { type: 'triangle', freq: 147, attack: 0.08, hold: 0.15, decay: 0.4, peak: 0.28, filter: lowpass(ctx, t0, 500) });
+      tone(ctx, dest, t0, { type: 'triangle', freq: 220, attack: 0.08, hold: 0.15, decay: 0.35, peak: 0.1, filter: lowpass(ctx, t0, 500) });
+      return 0.63;
+    },
+
+    // A low thrum, 110 Hz with a quiet fifth above it, like a soft drum.
+    thrum(ctx, dest, t0) {
+      tone(ctx, dest, t0, { freq: 110, attack: 0.04, hold: 0.1, decay: 0.45, peak: 0.3 });
+      tone(ctx, dest, t0, { freq: 165, attack: 0.04, hold: 0.1, decay: 0.4, peak: 0.1 });
+      return 0.59;
+    },
+
+    // A breath of wind: band-limited noise that swells and fades.
+    breeze(ctx, dest, t0) {
+      const src = ctx.createBufferSource();
+      src.buffer = longNoise(ctx);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 600;
+      bp.Q.value = 0.6;
+      src.connect(bp);
+      bp.connect(envelope(ctx, dest, t0, { attack: 0.25, hold: 0.05, decay: 0.4, peak: 0.2 }));
+      src.start(t0);
+      src.stop(t0 + 0.75);
+      return 0.7;
+    },
+
+    // A lullaby: a falling triangle pair, C4 then G3, softened by a lowpass.
+    lullaby(ctx, dest, t0) {
+      for (const [f, dt] of [[262, 0], [196, 0.22]]) {
+        tone(ctx, dest, t0 + dt, { type: 'triangle', freq: f, attack: 0.08, decay: 0.5, peak: 0.25, filter: lowpass(ctx, t0 + dt, 900) });
       }
-      return 0.152;
-    },
-
-    // Two quick upward sweeps, like a bird.
-    chirp(ctx, dest, t0) {
-      tone(ctx, dest, t0, { freq: 900, freqEnd: 2200, glide: 0.12, attack: 0.01, decay: 0.12, peak: 0.25 });
-      tone(ctx, dest, t0 + 0.15, { freq: 1100, freqEnd: 2600, glide: 0.12, attack: 0.01, decay: 0.12, peak: 0.25 });
-      return 0.28;
-    },
-
-    // A plucked string: a sawtooth through a closing lowpass, G4 then D5.
-    pluck(ctx, dest, t0) {
-      for (const [f, dt] of [[392, 0], [587, 0.14]]) {
-        tone(ctx, dest, t0 + dt, { type: 'sawtooth', freq: f, attack: 0.002, decay: 0.35, peak: 0.22, filter: lowpass(ctx, t0 + dt, 4000, 400, 0.3) });
-      }
-      return 0.492;
-    },
-
-    // A struck glass: two high sines, G6 and D7.
-    glass(ctx, dest, t0) {
-      tone(ctx, dest, t0, { freq: 1568, attack: 0.005, decay: 0.9, peak: 0.22 });
-      tone(ctx, dest, t0, { freq: 2349, attack: 0.005, decay: 0.6, peak: 0.12 });
-      return 0.905;
-    },
-
-    // A low horn: two sawtooths an octave apart through a 900 Hz lowpass.
-    horn(ctx, dest, t0) {
-      tone(ctx, dest, t0, { type: 'sawtooth', freq: 110, attack: 0.06, hold: 0.2, decay: 0.35, peak: 0.2, filter: lowpass(ctx, t0, 900) });
-      tone(ctx, dest, t0, { type: 'sawtooth', freq: 220, attack: 0.06, hold: 0.2, decay: 0.3, peak: 0.12, filter: lowpass(ctx, t0, 900) });
-      return 0.61;
+      return 0.72;
     },
   };
 

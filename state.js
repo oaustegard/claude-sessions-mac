@@ -11,6 +11,7 @@ const NEEDS_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode']);
 const NEEDS_FALLBACK_MS = 12000; // alert even if Claude Code never sends its Notification
 const DONE_DELAY_MS = 1500;      // a Stop hook that forces a continuation cancels the alert
 const ENDED_KEEP_MS = 10 * 60 * 1000;
+const HISTORY_MAX = 20;                  // past sessions kept for the popup's history panel
 const REGISTRY_MISSING_MS = 3000; // a vanished registry file must stay gone this long
 const JITTER_MS = 250;           // hook processes start 40-90 ms apart, so close events can swap
 const STALE_MS = 24 * 3600 * 1000;
@@ -585,6 +586,39 @@ function reduce(sessions, input) {
   return { sessions: out, effects };
 }
 
+/**
+ * The history after `after` replaces `before`: each session that has just
+ * ended goes on the front, newest first, and the list keeps HISTORY_MAX.
+ * Returns `history` itself when nothing ended. `aliasOf(sessionId)` gives a
+ * session's alias, so the entry keeps the name it had when it ended.
+ */
+function recordEnded(history, before, after, aliasOf = () => '') {
+  const seen = new Set(history.map((h) => h.id));
+  const added = [];
+  for (const row of Object.values(after)) {
+    if (!row || row.state !== 'ended') continue;
+    const was = before[String(row.pid)];
+    if (was && was.state === 'ended' && was.endedAt === row.endedAt) continue;
+    const id = `${row.pid}:${row.endedAt || 0}`;
+    if (seen.has(id)) continue;
+    const { where, name } = rowLabel(row, aliasOf(row.sessionId));
+    added.push({
+      id,
+      pid: row.pid,
+      sessionId: row.sessionId || '',
+      where,
+      name,
+      endedAt: row.endedAt || 0,
+      endReason: row.endReason || '',
+      entrypoint: row.entrypoint || '',
+      hidden: !!row.hidden,
+    });
+  }
+  if (!added.length) return history;
+  added.sort((a, b) => b.endedAt - a.endedAt);
+  return [...added, ...history].slice(0, HISTORY_MAX);
+}
+
 // ---------------------------------------------------------------- display
 
 // Sessions with a window you work in: terminal runs and Claude Desktop's Code tab.
@@ -755,6 +789,8 @@ module.exports = {
   summarize,
   visibleRows,
   isVisible,
+  recordEnded,
+  HISTORY_MAX,
   isBackground,
   rowLabel,
   stateLine,

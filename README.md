@@ -142,7 +142,8 @@ The popup is 320 pt wide and follows the system light or dark appearance.
   1 hour, until 08:00, off) and a gear for settings: volume, the SDK and
   background toggle, Start at login, and the data folder.
 - Rows are sorted most urgent first: needs you, failed, finished, working,
-  idle. The three most recently ended sessions follow, dimmed.
+  idle. A History panel below them lists the last 20 sessions that ended,
+  newest first, with where each was and how it ended.
 - Each row has a status dot, "project · branch" (or "project · alias" once
   you rename it), the session's name or first prompt, and a state line such
   as "Needs permission: Bash · 1m", "Done 2m ago" or "Working 6m · Edit".
@@ -163,12 +164,11 @@ The popup is 320 pt wide and follows the system light or dark appearance.
 
 ## Sounds
 
-- Built-in: eight tones synthesized in the app (marimba, bell, wood, blip,
-  chirp, pluck, glass, low horn). They need no files.
-- macOS: the system alert sounds in `/System/Library/Sounds` (Basso, Glass,
-  Tink and the rest). Chromium cannot decode AIFF, so the app converts each
-  one to WAV with `afconvert` the first time it starts and keeps the copies
-  in its data folder.
+- Built-in: seven soft, low tones synthesized in the app (cloud, harp, hoot,
+  cello, thrum, breeze, lullaby). None goes above about 400 Hz, and none has
+  a beep, a bell or a click. They need no files.
+- The macOS alert sounds in `/System/Library/Sounds` are not offered. A
+  session still set to one of them plays the next built-in sound instead.
 - Custom: "Add sound…" in the picker copies a `.wav`, `.mp3`, `.ogg`, `.m4a`
   or `.aiff` file into the data folder's `sounds` directory.
 
@@ -241,7 +241,7 @@ its `/config`). If one event gives you two alerts, turn that one off.
 
 `~/Library/Application Support/ClaudeSessions/` holds `server.json` (port
 and token), `spool.jsonl`, `state.json`, `config.json`, `tray.log`, the
-reporter copy, `sounds/` and `system-sounds/`.
+reporter copy and `sounds/`.
 
 ## Build from source
 

@@ -62,6 +62,15 @@ function loadState(file) {
   return s && typeof s.sessions === 'object' && s.sessions ? s.sessions : {};
 }
 
+const HISTORY_KEEP = 20; // matches state.HISTORY_MAX
+
+/** Past sessions, newest first, as saved; entries that are not objects are dropped. */
+function loadHistory(file) {
+  const s = readJson(file);
+  if (!s || !Array.isArray(s.history)) return [];
+  return s.history.filter((e) => e && typeof e === 'object' && Number.isFinite(e.endedAt)).slice(0, HISTORY_KEEP);
+}
+
 /** Saves at most once per `delayMs`; flush() writes the pending state now. */
 function stateSaver(file, delayMs = 1000) {
   let pending = null;
@@ -69,13 +78,13 @@ function stateSaver(file, delayMs = 1000) {
   const flush = () => {
     if (timer) { clearTimeout(timer); timer = null; }
     if (!pending) return;
-    const sessions = pending;
+    const { sessions, history } = pending;
     pending = null;
-    try { writeAtomic(file, JSON.stringify({ v: 1, savedAt: Date.now(), sessions })); } catch (e) { console.error('state save failed:', e.message); }
+    try { writeAtomic(file, JSON.stringify({ v: 1, savedAt: Date.now(), sessions, history })); } catch (e) { console.error('state save failed:', e.message); }
   };
   return {
-    save(sessions) {
-      pending = sessions;
+    save(sessions, history = []) {
+      pending = { sessions, history };
       if (!timer) timer = setTimeout(flush, delayMs);
     },
     flush,
@@ -124,4 +133,4 @@ function drainSpool(spoolFile) {
   return events.sort((a, b) => (a.ts || 0) - (b.ts || 0));
 }
 
-module.exports = { DEFAULT_CONFIG, writeAtomic, loadConfig, saveConfig, loadState, stateSaver, writeServerFile, removeServerFile, drainSpool };
+module.exports = { DEFAULT_CONFIG, writeAtomic, loadConfig, saveConfig, loadState, loadHistory, stateSaver, writeServerFile, removeServerFile, drainSpool };

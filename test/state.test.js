@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { reduce, summarize, stateLine, rowLabel, pruneLoaded, NEEDS_FALLBACK_MS, DONE_DELAY_MS, ENDED_KEEP_MS } = require('../state');
+const { reduce, summarize, stateLine, rowLabel, pruneLoaded, recordEnded, HISTORY_MAX, NEEDS_FALLBACK_MS, DONE_DELAY_MS, ENDED_KEEP_MS } = require('../state');
 
 const PID = 4242;
 
@@ -245,6 +245,29 @@ test('a lingering registry file does not revive a killed session, but pid reuse 
   const reused = run([reg([{ pid: PID, status: 'idle', statusUpdatedAt: 5000, startedAt: 4000, cwd: 'C:\\other' }], 6000)], ended.sessions);
   assert.strictEqual(reused.row.state, 'idle');
   assert.strictEqual(reused.row.cwd, 'C:\\other');
+});
+
+test('recordEnded keeps each ended session once, newest first, up to HISTORY_MAX', () => {
+  const ended = (pid, endedAt, extra = {}) => ({ pid, state: 'ended', endedAt, cwd: '/w/shop', sessionId: `s${pid}`, ...extra });
+  let history = [];
+  let sessions = {};
+  for (let i = 1; i <= HISTORY_MAX + 2; i++) {
+    const before = sessions;
+    sessions = { ...sessions, [String(i)]: ended(i, i * 1000) };
+    history = recordEnded(history, before, sessions);
+  }
+  assert.strictEqual(history.length, HISTORY_MAX);
+  assert.strictEqual(history[0].pid, HISTORY_MAX + 2);
+  assert.strictEqual(history[history.length - 1].pid, 3);
+  assert.strictEqual(recordEnded(history, sessions, sessions), history, 'nothing new returns the same list');
+  // Two sessions ending in one step are both kept, newest first.
+  const pair = recordEnded([], {}, { 1: ended(1, 1000), 2: ended(2, 3000) });
+  assert.deepStrictEqual(pair.map((h) => h.pid), [2, 1]);
+  // A row already recorded as ended is not recorded again.
+  assert.strictEqual(recordEnded(pair, { 2: ended(2, 3000) }, { 2: ended(2, 3000) }), pair);
+  // The entry keeps the alias the session had when it ended.
+  const aliased = recordEnded([], {}, { 9: ended(9, 9000) }, () => 'nightly');
+  assert.strictEqual(aliased[0].where, 'shop · nightly');
 });
 
 test('SessionEnd ends the row; ended rows are purged after 10 minutes', () => {
