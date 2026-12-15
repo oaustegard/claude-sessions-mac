@@ -17,10 +17,8 @@ module.exports = {
   configDir: dataDir,
   configFile: path.join(dataDir, 'config.json'),
   soundsDir: path.join(dataDir, 'sounds'),
-  systemSoundsCache: path.join(dataDir, 'system-sounds'),
   stashFile: path.join(dataDir, 'stashed-hooks.json'),
   claudeDir,
   settingsFile: path.join(claudeDir, 'settings.json'),
   sessionsDir: path.join(claudeDir, 'sessions'),
-  systemSoundsDir: '/System/Library/Sounds',
 };

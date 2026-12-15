@@ -1,28 +1,28 @@
 // Sound catalog and per-session assignment. Everything here is pure except
 // buildCatalog and addCustomSound, which read and copy files.
 //
-// A sound id names its source: synth:<name> (made in the player window),
-// mac:<file> (/System/Library/Sounds, played from a .wav copy) and
-// custom:<file> (sounds added from the popup, kept in the data folder).
+// A sound id names its source: synth:<name> (made in the player window) and
+// custom:<file> (sounds added from the popup, kept in the data folder). The
+// macOS alert sounds are not offered: they are sharp, and a sound file that
+// is not in the catalog is never played.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
 const BUILT_IN = [
-  { id: 'synth:marimba', label: 'Marimba' },
-  { id: 'synth:bell', label: 'Bell' },
-  { id: 'synth:wood', label: 'Wood' },
-  { id: 'synth:blip', label: 'Blip' },
-  { id: 'synth:chirp', label: 'Chirp' },
-  { id: 'synth:pluck', label: 'Pluck' },
-  { id: 'synth:glass', label: 'Glass' },
-  { id: 'synth:horn', label: 'Low horn' },
+  { id: 'synth:cloud', label: 'Cloud' },
+  { id: 'synth:harp', label: 'Harp' },
+  { id: 'synth:hoot', label: 'Hoot' },
+  { id: 'synth:cello', label: 'Cello' },
+  { id: 'synth:thrum', label: 'Thrum' },
+  { id: 'synth:breeze', label: 'Breeze' },
+  { id: 'synth:lullaby', label: 'Lullaby' },
 ].map((s) => ({ ...s, group: 'Built-in' }));
 
 /** New projects take their sound from here, in this order. */
 const POOL = BUILT_IN.map((s) => s.id);
-const GROUPS = ['Built-in', 'macOS', 'Custom'];
+const GROUPS = ['Built-in', 'Custom'];
 const CUSTOM_EXT = new Set(['.wav', '.mp3', '.ogg', '.m4a', '.aiff', '.aif']);
 const AIFF = /\.aiff?$/i; // Chromium does not decode AIFF, so these play from a .wav copy
 const MAP_MAX = 300; // per-session maps keep the newest entries
@@ -41,22 +41,9 @@ function toWav(src, dest) {
   execFileSync('/usr/bin/afconvert', ['-f', 'WAVE', '-d', 'LEI16', src, dest], { timeout: 10000 });
 }
 
-/**
- * Every sound on this machine, grouped as GROUPS lists them. System sounds
- * play from WAV copies in `cacheDir`, made on first use; `convert` is the
- * converter, replaceable in tests.
- */
-function buildCatalog({ systemDir, cacheDir, customDir, convert = toWav } = {}) {
+/** Every built-in and custom sound, grouped as GROUPS lists them. */
+function buildCatalog({ customDir } = {}) {
   const out = [...BUILT_IN];
-  if (systemDir && cacheDir) {
-    for (const f of listDir(systemDir, (n) => AIFF.test(n))) {
-      const file = path.join(cacheDir, `${stem(f)}.wav`);
-      if (!fs.existsSync(file)) {
-        try { convert(path.join(systemDir, f), file); } catch { continue; }
-      }
-      out.push({ id: `mac:${f}`, label: stem(f), group: 'macOS', file });
-    }
-  }
   if (customDir) {
     for (const f of listDir(customDir, (n) => CUSTOM_EXT.has(path.extname(n).toLowerCase()))) {
       out.push({ id: `custom:${f}`, label: stem(f), group: 'Custom', file: path.join(customDir, f) });

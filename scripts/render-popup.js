@@ -66,9 +66,25 @@ function fixtures(now) {
   return Object.fromEntries(rows.map((r) => [String(r.pid), r]));
 }
 
+/** Past sessions, as recordEnded keeps them: newest first. */
+function historyFixtures(now) {
+  const entry = (pid, where, name, minAgo, endReason) => ({
+    id: `${pid}:${now - minAgo * MIN}`, pid, sessionId: `fixture-${pid}`, where, name,
+    endedAt: now - minAgo * MIN, endReason, entrypoint: 'cli', hidden: false,
+  });
+  return [
+    entry(106, 'benchmarks · nightly', '', 3, 'exit'),
+    entry(96, 'shop · checkout', 'Refactor cart totals', 12, 'process gone'),
+    entry(91, 'site · main', 'Fix the sidebar focus ring', 55, 'registry'),
+    entry(88, 'inventory', 'Scanner double-add', 130, 'exit'),
+    entry(84, 'notes', '', 26 * 60, 'logout'),
+    entry(80, 'shop · cart-api', 'Payment retries', 50 * 60, 'clear'),
+  ];
+}
+
 function buildModels() {
   const now = Date.now();
-  const catalog = sounds.buildCatalog({ windowsDir: paths.windowsMediaDir, customDir: paths.soundsDir });
+  const catalog = sounds.buildCatalog({ customDir: paths.soundsDir });
   const sessions = fixtures(now);
   const config = {
     showAll: false,
@@ -76,12 +92,12 @@ function buildModels() {
     volume: 0.8,
     aliases: { 'fixture-103': 'popup wiring' },
     projectSounds: {},
-    sessionSounds: { 'fixture-102': 'synth:glass' },
+    sessionSounds: { 'fixture-102': 'synth:harp' },
     muted: { 'fixture-104': true },
   };
   config.projectSounds = sounds.assignProjects(config, Object.values(sessions), catalog) || {};
   return {
-    full: popupModel({ sessions, config, catalog, now, hooksInstalled: true }),
+    full: popupModel({ sessions, history: historyFixtures(now), config, catalog, now, hooksInstalled: true }),
     empty: popupModel({ sessions: {}, config: { ...config, dndUntil: 0 }, catalog, now, hooksInstalled: false }),
   };
 }

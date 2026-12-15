@@ -448,6 +448,54 @@ button:focus-visible, input:focus-visible {
   text-align: center;
 }
 
+.history {
+  border-top: 1px solid var(--line);
+  margin: 0 4px;
+  padding: 8px 4px 6px;
+}
+
+.history-title {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0 4px 4px;
+  text-transform: uppercase;
+}
+
+.history-list {
+  list-style: none;
+  margin: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.history-item {
+  border-radius: 7px;
+  color: var(--muted);
+  padding: 5px 8px;
+}
+
+.history-item:hover { background: var(--hover); }
+
+.history-empty {
+  color: var(--faint);
+  font-size: 12px;
+  list-style: none;
+  padding: 4px 8px;
+}
+
+.history-main, .history-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-where { color: var(--fg); font-weight: 600; font-size: 12px; }
+.history-name { font-size: 12px; }
+.history-meta { font-size: 11px; }
+
 .empty-title { font-weight: 600; }
 .empty-sub { color: var(--muted); margin-top: 3px; }
 

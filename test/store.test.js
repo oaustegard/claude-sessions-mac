@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { loadConfig, saveConfig, loadState, stateSaver, writeServerFile, removeServerFile, drainSpool } = require('../store');
+const { loadConfig, saveConfig, loadState, loadHistory, stateSaver, writeServerFile, removeServerFile, drainSpool } = require('../store');
 const { labelsFor } = require('../labels');
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cs-store-'));
@@ -23,6 +23,23 @@ test('config falls back to defaults and round-trips', () => {
   assert.strictEqual(loadConfig(file).volume, 0);
   fs.writeFileSync(file, '{broken');
   assert.deepStrictEqual(loadConfig(file), empty);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('history is saved with the sessions, loads newest first and keeps 20', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'state.json');
+  const saver = stateSaver(file, 60000);
+  const hist = Array.from({ length: 25 }, (_, i) => ({ id: `${i}`, endedAt: 1000 + i }));
+  saver.save({ 7: { pid: 7 } }, [...hist, { id: 'bad' }]);
+  saver.flush();
+  assert.deepStrictEqual(loadState(file), { 7: { pid: 7 } });
+  const back = loadHistory(file);
+  assert.strictEqual(back.length, 20);
+  assert.strictEqual(back[0].id, '0');
+  assert.deepStrictEqual(loadHistory(path.join(dir, 'nope.json')), []);
+  fs.writeFileSync(file, JSON.stringify({ sessions: {}, history: 'nope' }));
+  assert.deepStrictEqual(loadHistory(file), []);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

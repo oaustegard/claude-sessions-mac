@@ -80,6 +80,7 @@ function render() {
   if (!model) return;
   renderHeader();
   renderRows();
+  renderHistory();
   if (view === 'picker') renderPicker();
   if (view === 'settings') renderSettings();
   reportHeight();
@@ -348,6 +349,25 @@ async function copyResume(key) {
     p.copy.classList.remove('copied');
     refreshRow(key);
   }, COPIED_MS);
+}
+
+/** Past sessions, newest first. Read-only: the text comes from the model as is. */
+function renderHistory() {
+  const list = model.history || [];
+  $('history').hidden = false;
+  if (!list.length) {
+    $('history-list').replaceChildren(el('li', 'history-empty', 'Sessions that end show up here, newest first.'));
+    return;
+  }
+  $('history-list').replaceChildren(...list.map((h) => {
+    const li = el('li', 'history-item');
+    li.title = h.name ? `${h.where} · ${h.name}` : h.where;
+    const main = el('div', 'history-main');
+    main.append(el('span', 'history-where', h.where));
+    if (h.name) main.append(el('span', 'history-name', ` · ${h.name}`));
+    li.append(main, el('div', 'history-meta', `${h.when} · ${h.reason}`));
+    return li;
+  }));
 }
 
 /** Updates rows in place and moves a node only when its position changed. */

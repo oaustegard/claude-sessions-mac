@@ -5,7 +5,6 @@ const state = require('./state');
 const view = require('./view');
 const sounds = require('./sounds');
 
-const ENDED_SHOWN = 3; // recently ended sessions listed, dimmed, under the live ones
 const AGENT_LINES = 5; // subagent lines shown before "+N earlier"
 
 /** A session's subagent runs for its pill and its expanded list; null when there are none to show. */
@@ -65,16 +64,38 @@ function rowModel(row, config, catalog, now, dimmed) {
   };
 }
 
+const END_REASON = {
+  'process gone': 'process ended',
+  registry: 'closed',
+  exit: 'exited',
+  prompt_input_exit: 'exited',
+  logout: 'logged out',
+  clear: 'cleared',
+};
+
+/** One line of the history panel: where the session was, and when and how it ended. */
+function historyModel(entry, now) {
+  const ago = state.ago(now - entry.endedAt);
+  return {
+    key: entry.id,
+    where: entry.where,
+    name: entry.name || '',
+    when: ago === 'now' ? 'just now' : `${ago} ago`,
+    reason: END_REASON[entry.endReason] || 'ended',
+  };
+}
+
 /**
  * Everything the popup shows: the header, live rows (most urgent first),
- * a few recently ended rows, the sound picker's groups and the volume.
+ * the history of past sessions (newest first, up to state.HISTORY_MAX), the
+ * sound picker's groups and the volume.
  */
-function popupModel({ sessions, config, catalog = sounds.BUILT_IN, now = Date.now(), hooksInstalled = true, openAtLogin = false }) {
+function popupModel({ sessions, history = [], config, catalog = sounds.BUILT_IN, now = Date.now(), hooksInstalled = true, openAtLogin = false }) {
   const summary = state.summarize(sessions, config.showAll);
-  const ended = Object.values(sessions)
-    .filter((r) => r.state === 'ended' && state.isVisible(r, config.showAll))
-    .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0))
-    .slice(0, ENDED_SHOWN);
+  const past = history
+    .filter((e) => state.isVisible(e, config.showAll))
+    .slice(0, state.HISTORY_MAX)
+    .map((e) => historyModel(e, now));
   const dndOn = config.dndUntil > now;
   const volume = Number.isFinite(config.volume) ? Math.min(1, Math.max(0, config.volume)) : 0.8;
   return {
@@ -87,10 +108,8 @@ function popupModel({ sessions, config, catalog = sounds.BUILT_IN, now = Date.no
     hooksInstalled,
     showAll: !!config.showAll,
     openAtLogin: !!openAtLogin,
-    rows: [
-      ...summary.rows.map((r) => rowModel(r, config, catalog, now, false)),
-      ...ended.map((r) => rowModel(r, config, catalog, now, true)),
-    ],
+    rows: summary.rows.map((r) => rowModel(r, config, catalog, now, false)),
+    history: past,
     groups: sounds.pickerGroups(catalog),
     volume: Math.round(volume * 100),
   };
@@ -113,4 +132,4 @@ function soundNotice(code) {
   return "Couldn't play that sound";
 }
 
-module.exports = { ENDED_SHOWN, AGENT_LINES, popupModel, focusNotice, soundNotice };
+module.exports = { AGENT_LINES, popupModel, focusNotice, soundNotice };

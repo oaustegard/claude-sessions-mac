@@ -37,6 +37,7 @@ const LOG_MAX = 1024 * 1024;
 const logFile = path.join(paths.dataDir, 'tray.log');
 
 let sessions = {};
+let history = []; // past sessions, newest first, for the popup's history panel
 let config = store.loadConfig(paths.configFile);
 let hookState = { installed: false, partial: false };
 let catalog = sounds.BUILT_IN;
@@ -72,12 +73,15 @@ function rowsChanged(a, b) {
 function dispatch(input) {
   const { sessions: next, effects } = state.reduce(sessions, input);
   const changed = rowsChanged(sessions, next);
+  const nextHistory = state.recordEnded(history, sessions, next, (id) => (id && config.aliases && config.aliases[id]) || '');
+  const historyChanged = nextHistory !== history;
   sessions = next;
-  if (changed) saver.save(sessions);
+  history = nextHistory;
+  if (changed || historyChanged) saver.save(sessions, history);
   for (const fx of effects) {
     try { runEffect(fx); } catch (e) { log('effect failed', fx.type, e); }
   }
-  if (changed) refresh();
+  if (changed || historyChanged) refresh();
 }
 
 function runEffect(fx) {
@@ -175,7 +179,7 @@ function trayImage(summary, opts) {
 }
 
 function getModel() {
-  return popupModel({ sessions, config, catalog, now: Date.now(), hooksInstalled: hookState.installed, openAtLogin: openAtLogin() });
+  return popupModel({ sessions, history, config, catalog, now: Date.now(), hooksInstalled: hookState.installed, openAtLogin: openAtLogin() });
 }
 
 /** Sends the popup a fresh model once per turn of the event loop, and only while it shows. */
@@ -206,7 +210,7 @@ function refresh() {
 }
 
 function rebuildCatalog() {
-  catalog = sounds.buildCatalog({ systemDir: paths.systemSoundsDir, cacheDir: paths.systemSoundsCache, customDir: paths.soundsDir });
+  catalog = sounds.buildCatalog({ customDir: paths.soundsDir });
 }
 
 function saveConfig() {
@@ -484,6 +488,7 @@ async function start() {
   if (app.dock) app.dock.hide();
 
   sessions = state.pruneLoaded(store.loadState(paths.stateFile), Date.now());
+  history = store.loadHistory(paths.stateFile);
   try {
     const up = hooks.upgrade();
     if (up.upgraded) log('hooks upgraded', JSON.stringify(up));
@@ -521,7 +526,7 @@ function stop() {
   if (registry) registry.close();
   if (popup) popup.destroy();
   if (player) player.destroy();
-  saver.save(sessions);
+  saver.save(sessions, history);
   saver.flush();
   if (token) store.removeServerFile(paths.serverFile, token);
   if (server) server.close();
