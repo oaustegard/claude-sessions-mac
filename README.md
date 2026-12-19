@@ -6,8 +6,8 @@ project its own sound so you know which one it was without looking.
 
 This is a macOS port of [drknowhow/claude-sessions](https://github.com/drknowhow/claude-sessions),
 a Windows tray app by Dr. Know How. The session tracking, the popup, the
-sounds and the hooks are that project's code; the process, window, path and
-packaging layers were rewritten for macOS.
+sounds and the hooks follow that project; version 1.0 is a native Swift
+rewrite of the macOS port, which began as an Electron app.
 
 Claude Sessions is an unofficial tool. It is not affiliated with or endorsed by Anthropic.
 
@@ -23,6 +23,10 @@ Claude Sessions is an unofficial tool. It is not affiliated with or endorsed by 
 - Clicking a session's row, its menu line or its notification brings it to
   the front. In Terminal and iTerm2 that selects the session's tab; in
   Claude Desktop it opens that session.
+- A History list of ended sessions. Clicking one reopens it: in Claude
+  Desktop for Desktop sessions, otherwise in a new Terminal window running
+  `claude --resume`.
+- Search, and a global shortcut and keyboard control for the popup.
 
 Everything stays on your Mac. The hooks talk to the app over `127.0.0.1`
 with a token, and nothing is sent anywhere else.
@@ -30,50 +34,25 @@ with a token, and nothing is sent anywhere else.
 ## Install
 
 There is no prebuilt app. Each release is the tagged source, and you build
-the app on your own Mac.
+the app on your own Mac. Nothing else needs installing: no Node, no
+Electron.
 
 You need:
 
-- macOS 11 or later, on Apple Silicon or Intel.
-- [Claude Code](https://github.com/anthropics/claude-code), run in a terminal.
-- [Node.js](https://nodejs.org/) 22 or later, with npm. The app installs
-  hooks into Claude Code's settings that run a small Node script to report
-  each session's events to it. The app looks
-  for `node` in `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`, then
-  asks your login shell, which covers nvm and similar.
-
-### Get the source
-
-Download "Source code (zip)" from the
-[latest release](https://github.com/oaustegard/claude-sessions-mac/releases/latest),
-unpack it and `cd` into the folder. Or clone a release tag with git (on a
-fresh Mac, `git` first offers to install the Command Line Tools):
-
-```bash
-git clone --branch v0.2.0 https://github.com/oaustegard/claude-sessions-mac.git
-cd claude-sessions-mac
-```
-
-Cloning without `--branch` gets `main`, which may be ahead of the latest
-release.
+- macOS 13 or later, on Apple Silicon or Intel.
+- The Xcode Command Line Tools (`xcode-select --install`), or Xcode, for the
+  Swift 5.9+ toolchain.
+- [Claude Code](https://github.com/anthropics/claude-code), run in a terminal
+  or in Claude Desktop's Code tab.
 
 ### Build and install
 
 ```bash
-npm install        # downloads Electron and the build tools
-npm test           # optional: runs the unit tests
-npm run dist       # builds the app into dist/
-```
-
-`npm run dist` builds for both Apple Silicon and Intel in one run and
-writes a DMG and a zip for each to `dist/`:
-`Claude Sessions-<version>-arm64.dmg` for Apple Silicon and
-`Claude Sessions-<version>.dmg` for Intel. Open the one for your Mac and
-drag the app to Applications. To skip the DMG, copy the app from
-`dist/mac-arm64/` (Apple Silicon) or `dist/mac/` (Intel) instead:
-
-```bash
-cp -R "dist/mac-arm64/Claude Sessions.app" /Applications/   # Intel: dist/mac/
+git clone --branch v1.0.0 https://github.com/oaustegard/claude-sessions-mac.git
+cd claude-sessions-mac/swift
+./scripts/make-app.sh                 # builds dist/Claude Sessions.app
+swift test                            # optional: runs the unit tests
+cp -R "dist/Claude Sessions.app" /Applications/
 open "/Applications/Claude Sessions.app"
 ```
 
@@ -81,38 +60,43 @@ The build signs the app ad hoc, not with a Developer ID. If macOS blocks
 the first open, right-click the app, choose **Open**, then **Open** again,
 or allow it under System Settings, Privacy & Security.
 
-To try the app without packaging it, run `npm install` and then
-`npm start` in the source folder. It runs until you quit it from the menu.
-
 ### First run
 
-1. The menu bar icon starts as a gray square with `!`, which means the hooks
-   are not installed yet. Right-click it and choose **Install hooks into
-   Claude Code**. Sessions that are already running pick up the hooks
-   without a restart. From a terminal, `node hooks-install.js install` in the
-   source folder does the same.
-2. Turn on **Start at login** in the same menu if you want the app to start
-   when you log in. It is off until you turn it on.
-3. The first time you click a session's row in the popup, for a session that runs in Terminal or iTerm2,
-   macOS asks whether Claude Sessions may control that app. Allow it so the
-   app can select the session's tab. If you decline, Terminal or iTerm2
-   still comes forward; you can change the answer later in System Settings, Privacy &
+1. The popup says hooks are not installed. Click **Install**, or right-click
+   the menu bar icon and choose **Install hooks into Claude Code**. Sessions
+   that are already running pick up the hooks without a restart.
+2. Turn on **Start at login** in the same menu if you want it. It is off
+   until you turn it on.
+3. The first time you open a Terminal or iTerm2 session from the popup, macOS
+   asks whether Claude Sessions may control that app. Allow it so the app
+   can select the session's tab. If you decline, the app still comes
+   forward; you can change the answer later in System Settings, Privacy &
    Security, Automation.
 
-### Upgrade
+### Upgrading from 0.x (Electron)
 
-Quit the running app from its menu. Get the new source: download the new
-release's zip, or in your clone run `git fetch --tags` and
-`git checkout <new tag>`. Build and copy the app as above, then open it. At
-start it updates the hooks an older version installed, so you do not need
-to reinstall them.
+Version 1.0 replaces the Electron app. Quit and delete the old one, then
+install this one. Its first start rewrites the old Node-based hook entries
+in `~/.claude/settings.json` to run the bundled reporter, so Node is no
+longer needed. Your sessions, sounds, aliases and history in
+`~/Library/Application Support/ClaudeSessions` carry over.
 
 ### Uninstall
 
 Choose **Remove hooks from Claude Code** and turn off **Start at login** in
-the menu (or run `node hooks-install.js uninstall` in the source folder),
-quit, and delete the app. To remove its data too, delete
+the menu, quit, and delete the app. To remove its data too, delete
 `~/Library/Application Support/ClaudeSessions`.
+
+## Keyboard
+
+- **Ctrl+Opt+S** opens and closes the popup from anywhere. To change it:
+  `defaults write com.austegard.claude-sessions-mac.swift hotkey "cmd+shift+j"`
+  (modifiers `ctrl`, `opt`, `cmd`, `shift`, then a letter, digit or `space`),
+  or `off` to turn it off. Restart the app afterwards.
+- In the popup: **Cmd+F** or **/** searches; **Up** and **Down** move between
+  sessions, **Right** steps into a session's buttons and **Left** steps back;
+  **Return** opens the selected session (or presses the selected button, or
+  reopens a History entry); **Esc** closes search, then the popup.
 
 ## The icon
 
@@ -123,10 +107,8 @@ quit, and delete the app. To remove its data too, delete
   have not seen it. The number counts those sessions.
 - Gray square with `!`: the hooks are not installed.
 
-Hovering over the icon opens the popup after 250 ms, and it closes 300 ms
-after the pointer leaves. Clicking pins it open so you can rename a session
-or pick a sound; click the icon again, press Esc or click elsewhere to close
-it.
+Click the icon to open the popup; click it again, press Esc or click
+elsewhere to close it.
 
 Right-click (or Control-click) opens the menu: one line per session, Do not
 disturb, a toggle for SDK and background sessions (`claude -p`, Agent SDK
@@ -137,6 +119,7 @@ sessions as seen.
 ## The popup
 
 The popup is 320 pt wide and follows the system light or dark appearance.
+The magnifier in the header searches the live sessions and History.
 
 - The header has the session counts, a bell for Do not disturb (30 minutes,
   1 hour, until 08:00, off) and a gear for settings: volume, the SDK and
@@ -183,7 +166,7 @@ Settings, Notifications). A Focus mode can hide them too.
 
 ## How it works
 
-- Hooks in `~/.claude/settings.json` run `reporter/report.js` on
+- Hooks in `~/.claude/settings.json` run the bundled `cs-report` on
   SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Notification,
   Stop, StopFailure, SessionEnd, SubagentStart and SubagentStop. They are
   `async`, so a session never waits for them.
@@ -220,19 +203,17 @@ Settings, Notifications). A Focus mode can hide them too.
 
 ## Hooks
 
-Install, remove or check the hooks from the menu, or from a terminal in a
-source checkout with `node hooks-install.js install`, `uninstall`,
-`status` or `upgrade`.
+Install or remove the hooks from the popup banner or the menu.
 
-The installer copies the reporter to
-`~/Library/Application Support/ClaudeSessions/reporter/` and runs it with an
-absolute `node` path, backs up `settings.json` before each write, writes
-nothing if the file does not parse or changes while it works, and touches
-only hook entries whose path contains `claudesessions/reporter/report.js`.
+The installer writes entries that run the `cs-report` binary inside the app
+(`Contents/Resources/bin/cs-report`), backs up `settings.json` before each
+write, writes nothing if the file does not parse or changes while it works,
+and touches only hook entries that run `cs-report` or the old
+`claudesessions/reporter/report.js`.
 
 At start the app runs `upgrade`: when its hooks were installed by an older
-version of the app, it adds the missing events and refreshes the reporter
-copy, backing up `settings.json` first. It never installs hooks you removed.
+version, it adds the missing events and points them at this app's reporter,
+backing up `settings.json` first. It never installs hooks you removed.
 
 Claude Code can also raise its own notification (`preferredNotifChannel` in
 its `/config`). If one event gives you two alerts, turn that one off.
@@ -240,26 +221,30 @@ its `/config`). If one event gives you two alerts, turn that one off.
 ## Files
 
 `~/Library/Application Support/ClaudeSessions/` holds `server.json` (port
-and token), `spool.jsonl`, `state.json`, `config.json`, `tray.log`, the
-reporter copy and `sounds/`.
+and token), `spool.jsonl`, `state.json`, `config.json`, `tray.log` and
+`sounds/`.
 
 ## Build from source
 
-`npm start` runs the app from the checkout. `npm run dist` builds a DMG and
-a zip for arm64 and x64 in `dist/`, signed ad hoc by
-`scripts/adhoc-sign.js`. `npm run icon` draws `build/icon.png` from the
-brand mark in `scripts/brand-mark.js`.
+The Swift package is in `swift/`: `SessionsCore` (all the logic, with no UI),
+`cs-report` (the hook reporter) and `ClaudeSessions` (the menu bar app).
+`./scripts/make-app.sh` builds the signed app; `swift build` and
+`swift test` work as usual. The app icon is `swift/Resources/icon.png`, drawn
+from the brand mark in `docs/brand/mark.svg`.
 
-`npx electron scripts/render-popup.js [folder]` draws the popup with made-up
-sessions, in light and dark, to PNG files.
+`ClaudeSessions --render-popup out.png [--dark]` draws the popup with
+made-up sessions to a PNG.
 
 ## Tests
 
-`npm test` runs the unit tests under plain Node; CI runs them on macOS for
-every push and pull request.
+`swift test` in `swift/`; CI runs it on macOS for every push and pull
+request. `docs/spike-findings.md` records what Claude Code's hooks and
+session files do, which the code relies on.
 
 ## Known gaps
 
+- The popup does not open on hover, as the old Electron version did; click
+  the icon or use the shortcut.
 - Only Terminal and iTerm2 get their tab selected. Other terminals come
   forward as a whole app, showing whichever window was last in front.
 - Sessions over ssh or in a container have no app on this Mac to bring
@@ -276,6 +261,9 @@ every push and pull request.
   subagent that sends no event for 30 minutes while its session is idle is
   taken as stopped.
 - The app is not notarized.
+- Reopening a History entry from a terminal always uses Terminal.app, whatever
+  terminal the session first ran in.
+- History keeps the last 20 ended sessions.
 
 ## License
 

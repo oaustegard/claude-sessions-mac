@@ -6,14 +6,12 @@ on:
 jobs:
   test:
     runs-on: macos-latest
-    env:
-      # The unit tests run under plain Node; they never start Electron.
-      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    defaults:
+      run:
+        working-directory: swift
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
+      # `swift build` first: the end-to-end reporter test runs the built cs-report.
+      - run: swift build
+      - run: swift test
+      - run: ./scripts/make-app.sh
