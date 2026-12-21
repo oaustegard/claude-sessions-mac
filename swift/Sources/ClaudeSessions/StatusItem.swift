@@ -177,7 +177,8 @@ final class StatusController {
     /// Called after a right-click on the icon. The popup is dismissed first.
     var onRightClick: (() -> Void)?
 
-    static let popupWidth: CGFloat = 348
+    private let store: PopupStore
+    private var popupWidth: CGFloat { store.cardWidth + 2 * popupFramePadding }
     private static let gap: CGFloat = 4   // between the menu bar and the popup
     private static let margin: CGFloat = 8
 
@@ -188,15 +189,16 @@ final class StatusController {
     private var lastIcon: TrayIcon?
 
     init(store: PopupStore) {
+        self.store = store
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         hosting = NSHostingView(rootView: PopupView(store: store))
-        hosting.frame = NSRect(x: 0, y: 0, width: Self.popupWidth, height: 200)
+        hosting.frame = NSRect(x: 0, y: 0, width: popupCardWidth + 2 * popupFramePadding, height: 200)
         hosting.wantsLayer = true
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
 
         panel = PopupPanel(
-            contentRect: NSRect(x: 0, y: 0, width: Self.popupWidth, height: 200),
+            contentRect: NSRect(x: 0, y: 0, width: popupCardWidth + 2 * popupFramePadding, height: 200),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: true
@@ -213,6 +215,8 @@ final class StatusController {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = hosting
         panel.onEscape = { [weak self] in self?.dismissPopup() }
+        // Next turn of the run loop, when SwiftUI has laid out the new size.
+        store.onResize = { [weak self] in DispatchQueue.main.async { self?.resizePopup(toFit: true) } }
         panel.onKey = { [weak store] event, typing in
             guard let store else { return false }
             let flags = event.modifierFlags.intersection([.command, .control, .option])
@@ -287,15 +291,16 @@ final class StatusController {
         let maxHeight = max(80, top - visible.minY - Self.margin)
         var height = maxHeight
         if toFit {
-            hosting.frame.size.width = Self.popupWidth
+            hosting.frame.size.width = popupWidth
             let fit = hosting.fittingSize.height
             height = min(max(fit, 80), maxHeight)
         }
-        let x = min(max(anchor.midX - Self.popupWidth / 2, visible.minX + Self.margin),
-                    visible.maxX - Self.popupWidth - Self.margin)
-        let frame = NSRect(x: x, y: top - height, width: Self.popupWidth, height: height)
+        let left = isPopupShown ? panel.frame.maxX - popupWidth : anchor.midX - popupWidth / 2
+        let x = min(max(left, visible.minX + Self.margin),
+                    visible.maxX - popupWidth - Self.margin)
+        let frame = NSRect(x: x, y: top - height, width: popupWidth, height: height)
         panel.setFrame(frame, display: true)
-        hosting.frame = NSRect(x: 0, y: 0, width: Self.popupWidth, height: height)
+        hosting.frame = NSRect(x: 0, y: 0, width: popupWidth, height: height)
     }
 
     @objc private func iconClicked(_ sender: Any?) {

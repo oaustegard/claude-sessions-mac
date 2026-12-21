@@ -60,6 +60,27 @@ final class PopupStore: ObservableObject {
     /// Enter on a selected option: the row with that key carries it out.
     let optionPerformed = PassthroughSubject<(String, NavOption), Never>()
 
+    /// The size the user dragged the popup to; kept between launches. A nil height fits the content.
+    @Published var cardWidth = CGFloat(UserDefaults.standard.object(forKey: "cardWidth") as? Double ?? Double(popupCardWidth))
+    @Published var listHeight = (UserDefaults.standard.object(forKey: "listHeight") as? Double).map { CGFloat($0) }
+    /// The list's height on screen, where a drag starts from.
+    var shownListHeight: CGFloat = 0
+    /// The window resizes itself to the content when this is called.
+    var onResize: (() -> Void)?
+
+    func resize(width: CGFloat, height: CGFloat?) {
+        let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
+        cardWidth = min(max(width, 320), screen.width - 2 * popupFramePadding - 16)
+        listHeight = height.map { min(max($0, 240), screen.height - 2 * popupFramePadding - 16) }
+        onResize?()
+    }
+
+    func saveSize() {
+        UserDefaults.standard.set(Double(cardWidth), forKey: "cardWidth")
+        if let listHeight { UserDefaults.standard.set(Double(listHeight), forKey: "listHeight") }
+        else { UserDefaults.standard.removeObject(forKey: "listHeight") }
+    }
+
     enum Key { case up, down, left, right, enter, find, slash }
 
     func focusSearch() {
@@ -181,7 +202,7 @@ enum PopupScreen: Equatable {
 }
 
 /// The width of the card, as popup.js's WIDTH. The window adds `framePadding` around it.
-let popupCardWidth: CGFloat = 320
+let popupCardWidth: CGFloat = 480
 let popupFramePadding: CGFloat = 14
 private let rowsMaxHeight: CGFloat = 412
 private let historyMaxHeight: CGFloat = 260
@@ -213,7 +234,7 @@ struct PopupView: View {
             case .settings: settingsView
             }
         }
-        .frame(width: popupCardWidth)
+        .frame(width: store.cardWidth)
         .background(p.bg)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(p.line, lineWidth: 1))
@@ -243,7 +264,7 @@ struct PopupView: View {
             } else if m.rows.isEmpty {
                 noMatches("No sessions match")
             } else {
-                CappedScroll(maxHeight: rowsMaxHeight, scrollTo: store.nav.key) {
+                CappedScroll(maxHeight: rowsMaxHeight, fills: store.listHeight != nil, scrollTo: store.nav.key) {
                     VStack(spacing: 0) {
                         ForEach(m.rows, id: \.key) { row in
                             RowView(row: row, store: store) { openPicker($0) }
@@ -254,6 +275,13 @@ struct PopupView: View {
             }
             historySection(m.history)
         }
+        .frame(height: store.listHeight, alignment: .top)
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { store.shownListHeight = g.size.height }
+                .onChange(of: g.size.height) { store.shownListHeight = $0 }
+        })
+        .overlay(alignment: .bottomLeading) { ResizeGrip(store: store) }
     }
 
     private var header: some View {
@@ -378,7 +406,7 @@ struct PopupView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
             } else {
-                CappedScroll(maxHeight: historyMaxHeight, scrollTo: store.nav.key) {
+                CappedScroll(maxHeight: historyMaxHeight, fills: store.listHeight != nil, scrollTo: store.nav.key) {
                     VStack(spacing: 0) {
                         ForEach(list, id: \.key) { item in
                             HistoryItemView(item: item, store: store)
@@ -549,10 +577,14 @@ extension EnvironmentValues {
 /// A scroll view as tall as its content, up to `maxHeight`, after which it scrolls.
 struct CappedScroll<Content: View>: View {
     let maxHeight: CGFloat
+    /// The popup has a set height: take what is left of it instead of stopping at `maxHeight`.
+    var fills = false
     var scrollTo: String? = nil
     @ViewBuilder let content: () -> Content
     @Environment(\.staticPopupLayout) private var isStatic
     @State private var contentHeight: CGFloat = 0
+
+    private var fitted: CGFloat { contentHeight > 0 ? min(contentHeight, maxHeight) : maxHeight }
 
     var body: some View {
         if isStatic {
@@ -570,7 +602,7 @@ struct CappedScroll<Content: View>: View {
                     if let key { withAnimation(.easeOut(duration: 0.1)) { proxy.scrollTo(key) } }
                 }
             }
-            .frame(height: contentHeight > 0 ? min(contentHeight, maxHeight) : maxHeight)
+            .frame(minHeight: fills ? 0 : fitted, maxHeight: fills ? contentHeight : fitted)
             .onPreferenceChange(ContentHeightKey.self) { contentHeight = $0 }
         }
     }
@@ -579,6 +611,40 @@ struct CappedScroll<Content: View>: View {
 private struct ContentHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// The corner that drags the popup larger or smaller. Double-click goes back to the default size.
+/// It reads the pointer's screen position, because the window moves under the gesture.
+private struct ResizeGrip: View {
+    let store: PopupStore
+    @State private var start: (mouse: NSPoint, width: CGFloat, height: CGFloat)?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Image(systemName: "arrow.up.right.and.arrow.down.left")
+            .font(.system(size: 8, weight: .semibold))
+            .foregroundStyle(Palette(scheme).faint)
+            .frame(width: 16, height: 16)
+            .contentShape(Rectangle())
+            .help("Drag to resize, double-click to reset")
+            .onTapGesture(count: 2) {
+                store.resize(width: popupCardWidth, height: nil)
+                store.saveSize()
+            }
+            .gesture(DragGesture(minimumDistance: 2)
+                .onChanged { _ in
+                    let mouse = NSEvent.mouseLocation
+                    guard let s = start else {
+                        start = (mouse, store.cardWidth, store.shownListHeight)
+                        return
+                    }
+                    store.resize(width: s.width + s.mouse.x - mouse.x, height: s.height + s.mouse.y - mouse.y)
+                }
+                .onEnded { _ in
+                    start = nil
+                    store.saveSize()
+                })
+    }
 }
 
 // MARK: - Row

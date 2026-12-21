@@ -48,7 +48,7 @@ You need:
 ### Build and install
 
 ```bash
-git clone --branch v1.0.0 https://github.com/oaustegard/claude-sessions-mac.git
+git clone --branch v1.1.0 https://github.com/oaustegard/claude-sessions-mac.git
 cd claude-sessions-mac/swift
 ./scripts/make-app.sh                 # builds dist/Claude Sessions.app
 swift test                            # optional: runs the unit tests
@@ -118,7 +118,9 @@ sessions as seen.
 
 ## The popup
 
-The popup is 320 pt wide and follows the system light or dark appearance.
+The popup is 480 pt wide and follows the system light or dark appearance.
+Drag its bottom-left corner to resize it (double-click the corner to reset);
+the size is remembered.
 The magnifier in the header searches the live sessions and History.
 
 - The header has the session counts, a bell for Do not disturb (30 minutes,
